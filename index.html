@@ -247,10 +247,16 @@ table.grid td.empty{color:var(--muted);text-align:center;padding:26px;cursor:def
 ::-webkit-scrollbar-thumb{background:#22304a;border-radius:6px;border:2px solid #0b1018}
 ::-webkit-scrollbar-thumb:hover{background:#2d4060}
 
-code{background:#182233;padding:1px 5px;border-radius:4px;font-size:11.5px;color:#9dbcf7}
-#modeBadge{cursor:help}
-.kv .v.pos{color:var(--green)}
-
+.alert{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;
+  margin:12px 18px 0;padding:11px 14px;border-radius:11px;
+  background:linear-gradient(180deg,#2a1a1e,#22151a);border:1px solid #5a2a30;color:#ffc9c9;font-size:12.8px}
+.alert .alert-text{flex:1;min-width:240px}
+.alert b{color:#ffd7d7}
+.code-block{background:#0a0f17;border:1px solid var(--line2);border-radius:9px;padding:12px;
+  font:11.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;color:#c8d6ea;
+  overflow:auto;max-height:320px;white-space:pre;margin:8px 0 0}
+details summary{cursor:pointer;font-size:13px;color:var(--text)}
+details[open] summary{margin-bottom:6px}
 </style>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230b0e14'/><path d='M5 21l6-7 5 4 4-8 7 6' stroke='%2322c55e' stroke-width='2.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>" />
 </head>
@@ -291,6 +297,15 @@ code{background:#182233;padding:1px 5px;border-radius:4px;font-size:11.5px;color
   <button class="tab" data-tab="signals" role="tab">Signals</button>
   <button class="tab" data-tab="system" role="tab">System</button>
 </nav>
+
+<div id="dataAlert" class="alert" hidden>
+  <div class="alert-text"><b>Live data isn't coming through.</b> <span id="alertMsg">Checking…</span></div>
+  <div class="row gap">
+    <button class="btn" id="alertRetry">Retry</button>
+    <button class="btn subtle" id="alertDoctor">Run diagnosis</button>
+    <button class="btn subtle" id="alertFix">Fix this permanently</button>
+  </div>
+</div>
 
 <main>
 
@@ -477,6 +492,216 @@ code{background:#182233;padding:1px 5px;border-radius:4px;font-size:11.5px;color
           automatically; the list above shows which is which.</div>
       </div>
       <div class="card">
+        <details id="fixPanel">
+          <summary><b>Fix this permanently — your own free relay (2 minutes)</b></summary>
+          <p class="footnote" style="margin:10px 0">
+            Public relays are shared and get rate-limited, which is why data can stall.
+            A relay you own has no such problem and costs nothing. No credit card.
+            The same worker can also serve <b>Groww live data</b> if you add your Groww
+            API key and secret as Worker secrets — see the <code>/groww/...</code> routes at the
+            bottom of the code.
+          </p>
+          <ol class="notes" style="padding-left:18px">
+            <li>Go to <code>dash.cloudflare.com</code> → sign up free → <b>Workers &amp; Pages</b> → <b>Create</b> → <b>Worker</b>.</li>
+            <li>Delete the sample code, paste the block below, click <b>Deploy</b>.</li>
+            <li>Copy your worker URL (looks like <code>https://market-relay.you.workers.dev</code>).</li>
+            <li>Come back here → System → <b>Use my own relay</b> → paste
+                <code>https://your-worker.workers.dev/?url={url}</code> → reload.</li>
+          </ol>
+          <pre id="workerCode" class="code-block">/**
+ * Market Pulse relay — a free Cloudflare Worker (no credit card).
+ *
+ * Why you need it: browsers refuse cross-origin reads, and broker/Yahoo APIs only
+ * allow their own origins. This worker fetches server-side and adds the header.
+ *
+ * Two modes:
+ *   1. Yahoo passthrough (default, no account needed beyond Cloudflare):
+ *        GET /?url=&lt;url-encoded yahoo url&gt;
+ *   2. Groww live data (only if GROWW_API_KEY + GROWW_API_SECRET are set as
+ *      Worker secrets, and your Groww account has an active Trading API plan):
+ *        GET /groww/ltp?symbols=NSE_RELIANCE,NSE_TCS
+ *        GET /groww/quote?exchange=NSE&amp;symbol=RELIANCE
+ *
+ * Deploy: dash.cloudflare.com → Workers &amp; Pages → Create → Worker → paste → Deploy.
+ * Then in the app: System → Use my own relay → https://&lt;your-worker&gt;.workers.dev/?url={url}
+ */
+
+const UA = &quot;Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36&quot;;
+const ALLOWED_HOSTS = [&quot;query1.finance.yahoo.com&quot;, &quot;query2.finance.yahoo.com&quot;];
+const GROWW = &quot;https://api.groww.in&quot;;
+
+const CORS = {
+  &quot;access-control-allow-origin&quot;: &quot;*&quot;,
+  &quot;access-control-allow-headers&quot;: &quot;content-type&quot;,
+  &quot;access-control-allow-methods&quot;: &quot;GET,OPTIONS&quot;,
+  &quot;cache-control&quot;: &quot;public, max-age=5&quot;,
+};
+
+const json = (obj, status = 200) =&gt;
+  new Response(JSON.stringify(obj), {
+    status,
+    headers: { ...CORS, &quot;content-type&quot;: &quot;application/json&quot; },
+  });
+
+/* ------------------------------------------------------------------ */
+/* Yahoo passthrough                                                   */
+/* ------------------------------------------------------------------ */
+async function yahoo(url) {
+  const target = new URL(url);
+  if (!ALLOWED_HOSTS.includes(target.hostname)) {
+    return json({ ok: false, error: &quot;host not allowed&quot; }, 403);
+  }
+  const upstream = await fetch(target.toString(), {
+    headers: { &quot;User-Agent&quot;: UA, Accept: &quot;application/json&quot; },
+    cf: { cacheTtl: 3, cacheEverything: true },
+  });
+  const body = await upstream.text();
+  return new Response(body, {
+    status: upstream.status,
+    headers: { ...CORS, &quot;content-type&quot;: &quot;application/json&quot; },
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Groww live data                                                     */
+/* ------------------------------------------------------------------ */
+let tokenCache = { token: null, exp: 0 };
+
+async function sha256Hex(input) {
+  const buf = await crypto.subtle.digest(&quot;SHA-256&quot;, new TextEncoder().encode(input));
+  return [...new Uint8Array(buf)].map((b) =&gt; b.toString(16).padStart(2, &quot;0&quot;)).join(&quot;&quot;);
+}
+
+async function growwToken(env) {
+  const now = Date.now();
+  if (tokenCache.token &amp;&amp; tokenCache.exp &gt; now + 60_000) return tokenCache.token;
+
+  const timestamp = Math.floor(now / 1000).toString();
+  const checksum = await sha256Hex(env.GROWW_API_SECRET + timestamp);
+
+  const res = await fetch(`${GROWW}/v1/token/api/access`, {
+    method: &quot;POST&quot;,
+    headers: {
+      Authorization: `Bearer ${env.GROWW_API_KEY}`,
+      &quot;Content-Type&quot;: &quot;application/json&quot;,
+      &quot;X-API-VERSION&quot;: &quot;1.0&quot;,
+    },
+    body: JSON.stringify({ key_type: &quot;approval&quot;, checksum, timestamp }),
+  });
+  const data = await res.json().catch(() =&gt; ({}));
+  if (!data || !data.token) {
+    throw new Error(&quot;token generation failed: &quot; + JSON.stringify(data).slice(0, 180));
+  }
+  const exp = Date.parse(data.expiry || &quot;&quot;);
+  tokenCache = { token: data.token, exp: Number.isFinite(exp) ? exp : now + 6 * 3600_000 };
+  return data.token;
+}
+
+async function growwGet(env, path) {
+  const token = await growwToken(env);
+  const res = await fetch(GROWW + path, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: &quot;application/json&quot;,
+      &quot;X-API-VERSION&quot;: &quot;1.0&quot;,
+    },
+  });
+  const body = await res.text();
+  return new Response(body, {
+    status: res.status,
+    headers: { ...CORS, &quot;content-type&quot;: &quot;application/json&quot;, &quot;cache-control&quot;: &quot;no-store&quot; },
+  });
+}
+
+async function growwRoute(url, env) {
+  if (!env.GROWW_API_KEY || !env.GROWW_API_SECRET) {
+    return json({
+      ok: false,
+      error: &quot;Groww keys not configured. Add GROWW_API_KEY and GROWW_API_SECRET &quot; +
+        &quot;as Worker secrets (Settings → Variables), then redeploy.&quot;,
+    }, 501);
+  }
+  const p = url.pathname;
+
+  if (p === &quot;/groww/ltp&quot;) {
+    const symbols = url.searchParams.get(&quot;symbols&quot;);
+    const segment = url.searchParams.get(&quot;segment&quot;) || &quot;CASH&quot;;
+    if (!symbols) return json({ ok: false, error: &quot;pass ?symbols=NSE_RELIANCE,NSE_TCS&quot; }, 400);
+    return growwGet(env, `/v1/live-data/ltp?segment=${segment}&amp;exchange_symbols=${encodeURIComponent(symbols)}`);
+  }
+
+  if (p === &quot;/groww/quote&quot;) {
+    const exchange = url.searchParams.get(&quot;exchange&quot;) || &quot;NSE&quot;;
+    const segment = url.searchParams.get(&quot;segment&quot;) || &quot;CASH&quot;;
+    const symbol = url.searchParams.get(&quot;symbol&quot;);
+    if (!symbol) return json({ ok: false, error: &quot;pass ?symbol=RELIANCE&quot; }, 400);
+    return growwGet(env,
+      `/v1/live-data/quote?exchange=${exchange}&amp;segment=${segment}&amp;trading_symbol=${encodeURIComponent(symbol)}`);
+  }
+
+  if (p === &quot;/groww/ohlc&quot;) {
+    const symbols = url.searchParams.get(&quot;symbols&quot;);
+    const segment = url.searchParams.get(&quot;segment&quot;) || &quot;CASH&quot;;
+    if (!symbols) return json({ ok: false, error: &quot;pass ?symbols=NSE_RELIANCE&quot; }, 400);
+    return growwGet(env, `/v1/live-data/ohlc?segment=${segment}&amp;exchange_symbols=${encodeURIComponent(symbols)}`);
+  }
+
+  if (p === &quot;/groww/candles&quot;) {
+    const exchange = url.searchParams.get(&quot;exchange&quot;) || &quot;NSE&quot;;
+    const segment = url.searchParams.get(&quot;segment&quot;) || &quot;CASH&quot;;
+    const symbol = url.searchParams.get(&quot;symbol&quot;);
+    const minutes = url.searchParams.get(&quot;interval&quot;) || &quot;1440&quot;;
+    const days = parseInt(url.searchParams.get(&quot;days&quot;) || &quot;365&quot;, 10);
+    if (!symbol) return json({ ok: false, error: &quot;pass ?symbol=RELIANCE&quot; }, 400);
+    const end = new Date();
+    const start = new Date(end.getTime() - days * 86400_000);
+    const fmt = (d) =&gt; d.toISOString().slice(0, 19).replace(&quot;T&quot;, &quot; &quot;);
+    return growwGet(env,
+      `/v1/historical/candle/range?exchange=${exchange}&amp;segment=${segment}` +
+      `&amp;trading_symbol=${encodeURIComponent(symbol)}` +
+      `&amp;start_time=${encodeURIComponent(fmt(start))}&amp;end_time=${encodeURIComponent(fmt(end))}` +
+      `&amp;interval_in_minutes=${minutes}`);
+  }
+
+  return json({ ok: false, error: &quot;unknown groww route&quot; }, 404);
+}
+
+/* ------------------------------------------------------------------ */
+export default {
+  async fetch(request, env) {
+    if (request.method === &quot;OPTIONS&quot;) return new Response(null, { status: 204, headers: CORS });
+    const url = new URL(request.url);
+    try {
+      if (url.pathname.startsWith(&quot;/groww/&quot;)) return await growwRoute(url, env);
+
+      // Optional: let the worker stand in for the whole app API.
+      const target = url.searchParams.get(&quot;url&quot;);
+      if (target) return await yahoo(target);
+
+      return json({
+        ok: true,
+        service: &quot;market-pulse-relay&quot;,
+        usage: {
+          yahoo: &quot;/?url=&lt;url-encoded yahoo url&gt;&quot;,
+          groww_ltp: &quot;/groww/ltp?symbols=NSE_RELIANCE,NSE_TCS&quot;,
+          groww_quote: &quot;/groww/quote?exchange=NSE&amp;symbol=RELIANCE&quot;,
+          groww_candles: &quot;/groww/candles?symbol=RELIANCE&amp;interval=1440&amp;days=365&quot;,
+        },
+        growwConfigured: Boolean(env.GROWW_API_KEY &amp;&amp; env.GROWW_API_SECRET),
+      });
+    } catch (e) {
+      return json({ ok: false, error: String((e &amp;&amp; e.message) || e) }, 502);
+    }
+  },
+};
+</pre>
+          <div class="row gap" style="margin-top:10px">
+            <button class="btn" id="copyWorkerBtn">Copy worker code</button>
+            <button class="btn subtle" id="setRelayBtn2">Use my own relay</button>
+          </div>
+        </details>
+      </div>
+      <div class="card">
         <div class="card-head"><h2>How failures are handled</h2></div>
         <ul class="notes">
           <li><b>Hard timeouts</b> on every upstream call, so the UI never waits on a dead socket.</li>
@@ -572,16 +797,30 @@ const inflight = new Map();     // request de-duplication
 /* CORS relay chain                                                    */
 /* ------------------------------------------------------------------ */
 const DEFAULT_PROXIES = [
+  // r.jina.ai works today and returns the JSON inside a small text envelope.
+  { id: "jina", tpl: "https://r.jina.ai/{rawurl}", text: true },
   { id: "allorigins", tpl: "https://api.allorigins.win/raw?url={url}" },
   { id: "codetabs", tpl: "https://api.codetabs.com/v1/proxy?quest={url}" },
-  { id: "corsproxy", tpl: "https://corsproxy.io/?url={url}" },
-  { id: "thingproxy", tpl: "https://thingproxy.freeboard.io/fetch/{url}" },
   { id: "allorigins-json", tpl: "https://api.allorigins.win/get?url={url}", unwrap: "contents" },
+  { id: "corsproxy", tpl: "https://corsproxy.io/?url={url}" },
 ];
+
+/* Relays that answer with a text wrapper rather than pure JSON. */
+function unwrapText(txt) {
+  const marker = "Markdown Content:";
+  const i = txt.indexOf(marker);
+  if (i >= 0) txt = txt.slice(i + marker.length);
+  const a = txt.indexOf("{");
+  if (a > 0) txt = txt.slice(a);
+  const b = txt.lastIndexOf("}");
+  if (b >= 0) txt = txt.slice(0, b + 1);
+  return txt.trim();
+}
 
 const relay = {
   list: [],
   health: {},
+  lastErr: "",
   init() {
     let custom = null;
     try { custom = localStorage.getItem(NS + "proxy"); } catch {}
@@ -591,7 +830,7 @@ const relay = {
       try { localStorage.setItem(NS + "proxy", custom); } catch {}
     }
     this.list = custom
-      ? [{ id: "custom", tpl: custom }]
+      ? [{ id: "custom", tpl: custom, text: true }]
       : DEFAULT_PROXIES.slice();
     this.list.forEach((p) => {
       if (!this.health[p.id]) this.health[p.id] = { fails: 0, ok: 0, ms: 0, cool: 0, lastErr: "" };
@@ -616,37 +855,55 @@ const relay = {
     h.fails++;
     h.lastErr = String(err).slice(0, 90);
     h.cool = Date.now() + Math.min(180000, 15000 * h.fails);
+    this.lastErr = p.id + ": " + h.lastErr;
   },
-  async fetchJSON(yahooUrl, timeout = 14000) {
-    const order = this.order();
-    let lastErr = "no relay available";
-    for (const p of order) {
-      const t0 = performance.now();
-      const ctrl = new AbortController();
-      const tid = setTimeout(() => ctrl.abort(), timeout);
-      try {
-        const target = p.tpl.replace("{url}", encodeURIComponent(yahooUrl));
-        const res = await fetch(target, { signal: ctrl.signal, headers: { Accept: "application/json" } });
-        clearTimeout(tid);
-        if (!res.ok) throw new Error("relay HTTP " + res.status);
-        let body = await res.text();
-        if (body.charCodeAt(0) === 65279) body = body.slice(1);
-        let data = JSON.parse(body);
-        if (p.unwrap && typeof data === "object" && data[p.unwrap] != null) {
-          data = JSON.parse(data[p.unwrap]);
-        }
-        this.good(p, performance.now() - t0);
-        state.proxy = p.id;
-        state.latency = Math.round(performance.now() - t0);
-        renderLatency();
-        return data;
-      } catch (e) {
-        clearTimeout(tid);
-        this.bad(p, e && e.name === "AbortError" ? "timeout" : e.message);
-        lastErr = (e && e.name === "AbortError") ? "timeout" : (e && e.message) || "failed";
+
+  /* One attempt against one relay. Throws on any failure. */
+  async _one(p, url, timeout) {
+    const ctrl = new AbortController();
+    const tid = setTimeout(() => ctrl.abort(), timeout);
+    const t0 = performance.now();
+    try {
+      const target = p.tpl.replace("{url}", encodeURIComponent(url)).replace("{rawurl}", url);
+      const res = await fetch(target, { signal: ctrl.signal, headers: { Accept: "application/json, text/plain, */*" } });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      let txt = await res.text();
+      if (txt.charCodeAt(0) === 65279) txt = txt.slice(1);
+      let data;
+      try { data = JSON.parse(txt); }
+      catch { data = JSON.parse(unwrapText(txt)); }
+      if (p.unwrap && data && data[p.unwrap] != null) data = JSON.parse(data[p.unwrap]);
+      if (!data || (data.chart === undefined && data.quotes === undefined)) {
+        throw new Error("unexpected payload");
       }
+      this.good(p, performance.now() - t0);
+      state.proxy = p.id;
+      state.latency = Math.round(performance.now() - t0);
+      renderLatency();
+      hideAlert();
+      return data;
+    } catch (e) {
+      this.bad(p, e && e.name === "AbortError" ? "timeout" : (e && e.message) || "failed");
+      throw e;
+    } finally {
+      clearTimeout(tid);
     }
-    throw new Error("all relays failed (" + lastErr + ")");
+  },
+
+  /* Race the two healthiest relays, then walk the rest. Total budget stays small
+     so the UI resolves in seconds even when everything is down. */
+  async fetchJSON(url, timeout = 7000) {
+    const order = this.order();
+    if (!order.length) throw new Error("no relay configured");
+    const first = order.slice(0, 2).map((p) => this._one(p, url, timeout));
+    try {
+      return await Promise.any(first);
+    } catch (e) { /* fall through to the rest */ }
+    for (const p of order.slice(2)) {
+      try { return await this._one(p, url, Math.min(timeout, 5000)); } catch (e) {}
+    }
+    reportFailure("Every data relay failed (" + this.lastErr + ")");
+    throw new Error("all relays failed (" + this.lastErr + ")");
   },
 };
 
@@ -1185,7 +1442,7 @@ const US = [
 ];
 
 // Relay mode talks to a public proxy: screen a smaller basket to stay quick and polite.
-const SCREEN_LIMIT = { server: 60, proxy: 18 };
+const SCREEN_LIMIT = { server: 60, proxy: 12 };
 function universe(market) {
   const list = market === "US" ? US : INDIA;
   const cap = SCREEN_LIMIT[state.mode] || 18;
@@ -1266,6 +1523,21 @@ function toast(msg, isErr) {
   clearTimeout(el._t);
   el._t = setTimeout(() => (el.hidden = true), 3400);
 }
+/* ---- failure surface: never leave the user staring at skeletons ---- */
+function reportFailure(msg) {
+  state.failed = true;
+  const el = $("#dataAlert");
+  if (!el) return;
+  $("#alertMsg").textContent = msg;
+  el.hidden = false;
+}
+function hideAlert() {
+  if (!state.failed) return;
+  state.failed = false;
+  const el = $("#dataAlert");
+  if (el) el.hidden = true;
+}
+
 function renderLatency() {
   const el = $("#latencyPill");
   if (el && state.latency != null) el.textContent = state.latency + " ms";
@@ -1315,7 +1587,7 @@ function startLive() {
 }
 
 function startPolling() {
-  const every = state.mode === "server" ? 5000 : 15000;
+  const every = state.mode === "server" ? 5000 : 30000;
   setStream("live", (state.mode === "server" ? "polling · " : "relay · ") + every / 1000 + "s");
   const tick = async () => {
     if (document.hidden) return;
@@ -2162,33 +2434,48 @@ function renderSystem() {
     ${relayRows}`;
 }
 
+async function diagnose(silent) {
+  relay.health = {};
+  relay.list.forEach((p) => (relay.health[p.id] = { fails: 0, ok: 0, ms: 0, cool: 0, lastErr: "" }));
+  const url = `${Y}/v8/finance/chart/AAPL?range=1d&interval=1m`;
+  const lines = [];
+  for (const p of relay.list) {
+    const t0 = performance.now();
+    try {
+      const target = p.tpl.replace("{url}", encodeURIComponent(url)).replace("{rawurl}", url);
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), 8000);
+      const res = await fetch(target, { signal: ctrl.signal });
+      clearTimeout(tid);
+      const txt = await res.text();
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      if (!txt.includes('"chart"')) throw new Error("unexpected payload");
+      relay.good(p, performance.now() - t0);
+      lines.push(`${p.id}: OK ${Math.round(performance.now() - t0)} ms`);
+    } catch (e) {
+      const why = e.name === "AbortError" ? "timeout" : e.message;
+      relay.bad(p, why);
+      lines.push(`${p.id}: ${why}`);
+    }
+  }
+  const anyOk = relay.list.some((p) => (relay.health[p.id] || {}).ok);
+  if (!silent) {
+    $("#alertMsg").textContent = lines.join("  ·  ");
+    $("#dataAlert").hidden = false;
+    state.failed = true;
+  }
+  return anyOk;
+}
+
 async function testRelays() {
   const btn = $("#testRelayBtn");
   btn.disabled = true;
   btn.textContent = "Testing…";
-  relay.health = {};
-  relay.list.forEach((p) => (relay.health[p.id] = { fails: 0, ok: 0, ms: 0, cool: 0, lastErr: "" }));
-  const url = `${Y}/v8/finance/chart/AAPL?range=1d&interval=1m`;
-  for (const p of relay.list) {
-    const t0 = performance.now();
-    try {
-      const target = p.tpl.replace("{url}", encodeURIComponent(url));
-      const ctrl = new AbortController();
-      const tid = setTimeout(() => ctrl.abort(), 9000);
-      const res = await fetch(target, { signal: ctrl.signal });
-      clearTimeout(tid);
-      const txt = await res.text();
-      const ok = txt.includes('"chart"');
-      if (ok) relay.good(p, performance.now() - t0); else relay.bad(p, "unexpected payload");
-    } catch (e) {
-      relay.bad(p, e.name === "AbortError" ? "timeout" : e.message);
-    }
-    renderSystem();
-  }
+  const ok = await diagnose(false);
+  renderSystem();
   btn.disabled = false;
   btn.textContent = "Test relays";
-  const anyOk = relay.list.some((p) => (relay.health[p.id] || {}).ok);
-  toast(anyOk ? "At least one relay is working" : "No relay responded — see the list above", !anyOk);
+  toast(ok ? "At least one relay is working" : "No relay responded — set your own below", !ok);
 }
 
 function setCustomRelay() {
@@ -2253,6 +2540,8 @@ function bindStatic() {
   });
   $("#testRelayBtn").addEventListener("click", testRelays);
   $("#setRelayBtn").addEventListener("click", setCustomRelay);
+  const b2 = $("#setRelayBtn2");
+  if (b2) b2.addEventListener("click", setCustomRelay);
   $("#clearCacheBtn").addEventListener("click", () => {
     store.clear(); screenCache && Object.keys(screenCache).forEach((k) => delete screenCache[k]);
     toast("Local cache cleared"); renderSystem();
@@ -2276,9 +2565,30 @@ async function boot() {
 
   loadWatchlist();
   renderWatchlist();
+
+  // Arm the watchdog first: if nothing arrives shortly after boot, say so instead of
+  // leaving skeletons on screen while slow relays time out.
+  setTimeout(async () => {
+    if (Object.keys(state.quotes).length || state.indices.length) return;
+    reportFailure("No data yet — testing the relays…");
+    const ok = await diagnose(true);
+    reportFailure(ok
+      ? "A relay answered late. Press Retry to reload."
+      : "No relay is responding from this network. Open System → Fix this permanently.");
+  }, 9000);
+
   startLive();
   await loadIndices();
   setInterval(() => { if (!document.hidden) loadIndices(); }, state.mode === "server" ? 6000 : 20000);
+
+  $("#alertRetry").addEventListener("click", () => location.reload());
+  $("#alertDoctor").addEventListener("click", () => { diagnose(false); showTab("system"); });
+  $("#alertFix").addEventListener("click", () => { showTab("system"); const el = $("#fixPanel"); if (el) el.open = true; });
+  $("#copyWorkerBtn").addEventListener("click", async () => {
+    const code = $("#workerCode").innerText;
+    try { await navigator.clipboard.writeText(code); toast("Worker code copied"); }
+    catch { toast("Select the code below and copy it", true); }
+  });
 
   setTimeout(() => loadMovers("IN"), 900);
   setTimeout(() => loadMovers("US"), 2600);
