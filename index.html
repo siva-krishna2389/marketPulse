@@ -335,6 +335,46 @@ html, body { max-width: 100%; overflow-x: hidden; }
   .brand h1 { font-size: 13px; }
 }
 
+/* ================= trade picks ================= */
+.trade-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px;margin-bottom:12px}
+.trade-card{background:linear-gradient(180deg,#131c2b,#0f1622);border:1px solid var(--line);
+  border-radius:12px;padding:13px 14px;position:relative;overflow:hidden}
+.trade-card.long{border-left:3px solid var(--green)}
+.trade-card.short{border-left:3px solid var(--red)}
+.trade-card.closed{opacity:.92}
+.trade-card.closed.win{border-left:3px solid var(--green)}
+.trade-card.closed.loss{border-left:3px solid var(--red)}
+.tc-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.tc-sym{font-size:15px;font-weight:600;letter-spacing:.2px}
+.tc-name{font-size:11px;color:var(--dim);margin-top:1px}
+.tc-live{display:inline-flex;align-items:center;gap:5px;font-size:10px;letter-spacing:.6px;color:#8ee9b4}
+.tc-live .dot{background:var(--green);animation:pulse 1.8s infinite}
+.tc-closed{font-size:12px;font-weight:600}
+.tc-side{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px}
+.badge{font-size:10px;font-weight:700;letter-spacing:.5px;padding:2px 7px;border-radius:5px}
+.badge.buy{background:rgba(34,197,94,.15);color:#7ee2a8;border:1px solid #1e4d34}
+.badge.sell{background:rgba(240,82,82,.15);color:#ff9b9b;border:1px solid #4d2226}
+.tc-score{margin-left:auto;font-size:10.5px;color:var(--dim)}
+.tc-pnl{font-size:26px;font-weight:600;margin-top:10px;font-variant-numeric:tabular-nums;line-height:1.1}
+.tc-left{display:block;font-size:11px;color:var(--muted);font-weight:400;margin-top:2px}
+.tc-bar{height:5px;background:#1b2637;border-radius:3px;margin-top:10px;overflow:hidden}
+.tc-bar i{display:block;height:100%;background:linear-gradient(90deg,#1f4bd8,#22c55e);border-radius:3px;transition:width .4s ease}
+.tc-levels{display:flex;justify-content:space-between;gap:10px;margin-top:9px;font-size:11.5px;color:var(--muted)}
+.tc-levels b{color:var(--text);font-weight:600}
+.tc-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;
+  padding-top:9px;border-top:1px solid #16202e;font-size:11px;color:var(--dim)}
+.tc-foot .btn{padding:3px 9px;font-size:11px}
+.tc-why{margin-top:7px;font-size:10.5px;color:var(--dim);line-height:1.45}
+.trade-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.tstat{background:#0d1420;border:1px solid var(--line);border-radius:9px;padding:8px 10px;text-align:center}
+.tstat .k{display:block;font-size:10px;color:var(--dim);letter-spacing:.4px;text-transform:uppercase}
+.tstat b{font-size:15px;font-variant-numeric:tabular-nums}
+@media (max-width:820px){
+  .trade-list{grid-template-columns:1fr;gap:10px}
+  .trade-stats{grid-template-columns:repeat(2,1fr)}
+  .tc-pnl{font-size:23px}
+}
+
 .alert{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;
   margin:12px 18px 0;padding:11px 14px;border-radius:11px;
   background:linear-gradient(180deg,#2a1a1e,#22151a);border:1px solid #5a2a30;color:#ffc9c9;font-size:12.8px}
@@ -382,7 +422,7 @@ details[open] summary{margin-bottom:6px}
   <button class="tab active" data-tab="dashboard" role="tab" data-short="Home">Dashboard</button>
   <button class="tab" data-tab="chart" role="tab" data-short="Chart">Chart &amp; Analysis</button>
   <button class="tab" data-tab="screener" role="tab" data-short="Screen">Screener</button>
-  <button class="tab" data-tab="signals" role="tab" data-short="Signals">Signals</button>
+  <button class="tab" data-tab="signals" role="tab" data-short="Trades">Trades</button>
   <button class="tab" data-tab="system" role="tab" data-short="System">System</button>
 </nav>
 
@@ -541,23 +581,36 @@ details[open] summary{margin-bottom:6px}
     </div>
   </section>
 
-  <!-- ================= SIGNALS ================= -->
+  <!-- ================= TRADES ================= -->
   <section class="panel-tab" id="tab-signals">
     <div class="card">
       <div class="card-head">
-        <h2>Signal feed</h2>
+        <h2>Live trade picks</h2>
         <div class="row gap wrap">
-          <div class="seg" id="signalMarketBtns">
-            <button data-market="IN" class="active">Nifty 50</button>
-            <button data-market="US">US large cap</button>
+          <div class="seg" id="tradeViews">
+            <button data-view="live" class="active">Live</button>
+            <button data-view="closed">Closed</button>
           </div>
-          <button class="btn subtle" id="signalRefresh">Refresh</button>
+          <div class="seg" id="tradeKinds">
+            <button data-kind="all" class="active">All</button>
+            <button data-kind="IN">Stocks</button>
+            <button data-kind="US">US</button>
+            <button data-kind="IDX">Indices</button>
+          </div>
         </div>
       </div>
-      <div class="footnote">Rules run on daily candles: 20-day breakouts, RSI extremes, 50/200 trend, volume surges. Educational, not advice.</div>
+      <div class="trade-stats" id="tradeStats"></div>
+      <div class="row gap wrap" style="margin-top:10px">
+        <button class="btn primary" id="scanBtn">Scan for setups</button>
+        <span class="muted small" id="scanNote"></span>
+      </div>
     </div>
-    <div id="signalGroups" class="signal-groups">
-      <div class="skeleton card-lg"></div><div class="skeleton card-lg"></div>
+    <div id="tradeList" class="trade-list"></div>
+    <div class="footnote">
+      Entry, stop and target are fixed the moment a pick appears, so the exit is defined before the trade.
+      Prices tick live; a pick closes itself when it touches target or stop. The backtest figure on each card
+      replays the same rule on that symbol's own history — it is a past hit rate, not a promise.
+      Study tool, not investment advice.
     </div>
   </section>
 
@@ -1638,7 +1691,10 @@ function showTab(name) {
   $$(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === name));
   $$(".panel-tab").forEach((p) => p.classList.toggle("active", p.id === "tab-" + name));
   if (name === "screener" && !state.screen.rows.length) loadScreener();
-  if (name === "signals") loadSignals();
+  if (name === "signals") {
+    renderTrades();
+    if (!trades.picks.length && !trades.scanning) runScan({ silent: true });
+  }
   if (name === "system") renderSystem();
   if (name === "chart") requestAnimationFrame(drawChart);
 }
@@ -1695,6 +1751,7 @@ function startPolling() {
 function applyQuotes(list) {
   (list || []).forEach((q) => { if (q && q.symbol) state.quotes[q.symbol] = q; });
   renderWatchlist();
+  updateTrades();
 }
 
 /* ------------------------------------------------------------------ */
@@ -2612,13 +2669,6 @@ function bindStatic() {
   $("#screenFilter").addEventListener("input", (e) => { state.screen.filter = e.target.value; renderScreener(); });
   $("#screenRefresh").addEventListener("click", () => loadScreener(true));
 
-  $$("#signalMarketBtns button").forEach((b) => b.addEventListener("click", () => {
-    $$("#signalMarketBtns button").forEach((x) => x.classList.remove("active"));
-    b.classList.add("active");
-    state.signals.market = b.dataset.market;
-    loadSignals();
-  }));
-  $("#signalRefresh").addEventListener("click", loadSignals);
 
   $("#resetWatch").addEventListener("click", () => {
     state.watchlist = DEFAULT_WATCHLIST.slice();
@@ -2642,6 +2692,7 @@ async function boot() {
   }
   relay.init();          // must exist before any data call
   bindStatic();
+  initTrades();
   tickClock();
   setInterval(tickClock, 1000);
 
@@ -2687,6 +2738,418 @@ async function boot() {
 }
 
 document.addEventListener("DOMContentLoaded", boot);
+
+/* =====================================================================
+   Trade engine — live entry/exit picks
+   ---------------------------------------------------------------------
+   Rules are computed from price action only (EMA trend, RSI, MACD, VWAP,
+   ATR stops, 20-bar breakout, volume). Every pick carries an entry, a
+   stop and a target, so the exit is defined before the trade starts.
+   Each card also shows how that same setup performed historically on
+   that symbol, so you can see the real hit rate rather than a promise.
+   ===================================================================== */
+
+const PICK_KEY = "mp2.picks.v1";
+const MAX_OPEN = 8;
+const SCAN_EVERY = 120000;          // rescan every 2 minutes
+
+const trades = {
+  picks: [],
+  view: "live",
+  kind: "all",
+  scanning: false,
+  lastScan: 0,
+  note: "",
+};
+
+/* ---------------- storage ---------------- */
+function loadPicks() {
+  try {
+    const raw = localStorage.getItem(PICK_KEY);
+    trades.picks = raw ? JSON.parse(raw) : [];
+  } catch { trades.picks = []; }
+}
+function savePicks() {
+  try { localStorage.setItem(PICK_KEY, JSON.stringify(trades.picks.slice(-120))); } catch {}
+}
+
+/* ---------------- scoring ---------------- */
+function scoreSeries(candles, ind) {
+  const n = candles.length;
+  const cl = candles.map((c) => c[4]);
+  const vol = candles.map((c) => c[5] || 0);
+
+  // 20-bar average volume
+  const volAvg = new Array(n).fill(null);
+  let acc = 0;
+  for (let i = 0; i < n; i++) {
+    acc += vol[i];
+    if (i >= 20) acc -= vol[i - 20];
+    if (i >= 19) volAvg[i] = acc / 20;
+  }
+
+  const score = new Array(n).fill(null);
+  for (let i = 0; i < n; i++) {
+    const p = cl[i];
+    if (i < 55 || ind.sma50[i] == null || ind.rsi14[i] == null) continue;
+    let s = 0;
+
+    // trend
+    s += p > ind.sma20[i] ? 10 : -10;
+    s += ind.sma20[i] > ind.sma50[i] ? 10 : -8;
+    if (ind.sma200[i] != null) s += p > ind.sma200[i] ? 8 : -8;
+
+    // momentum
+    const r = ind.rsi14[i];
+    if (r >= 50 && r <= 70) s += 14;
+    else if (r > 75) s -= 10;
+    else if (r < 35) s -= 14;
+    else if (r >= 40) s += 4;
+
+    if (ind.macdHist[i] != null) {
+      s += ind.macdHist[i] > 0 ? 10 : -10;
+      if (ind.macdHist[i - 1] != null && ind.macdHist[i] > ind.macdHist[i - 1]) s += 5;
+    }
+
+    // position vs VWAP
+    if (ind.vwap[i] != null) s += p > ind.vwap[i] ? 9 : -9;
+
+    // breakout / breakdown vs the PREVIOUS bar's 20-bar extreme
+    if (ind.high20[i - 1] != null && p > ind.high20[i - 1]) s += 14;
+    if (ind.low20[i - 1] != null && p < ind.low20[i - 1]) s -= 14;
+
+    // participation
+    if (volAvg[i] && vol[i] > volAvg[i] * 1.3) s += 8;
+
+    score[i] = Math.max(0, Math.min(100, Math.round(50 + s * 0.62)));
+  }
+  return score;
+}
+
+/* Replay the same rule over history: how often did target come before stop? */
+function backtest(candles, score, side, atrV) {
+  let wins = 0, losses = 0, open = 0;
+  const n = candles.length;
+  for (let i = 60; i < n - 1; i++) {
+    const s = score[i];
+    if (s == null) continue;
+    const fresh = score[i - 1] == null || (side === "LONG" ? score[i - 1] < 62 : score[i - 1] > 38);
+    if (!fresh) continue;
+    if (side === "LONG" ? s < 62 : s > 38) continue;
+
+    const entry = candles[i][4];
+    const atr = Math.abs(candles[i][2] - candles[i][3]) || atrV || entry * 0.01;
+    const stop = side === "LONG" ? entry - 1.2 * atr : entry + 1.2 * atr;
+    const target = side === "LONG" ? entry + 2.0 * atr : entry - 2.0 * atr;
+
+    let done = false;
+    for (let j = i + 1; j < Math.min(i + 21, n); j++) {
+      const [ts, o, h, l, c] = candles[j];
+      if (side === "LONG") {
+        if (h >= target) { wins++; done = true; break; }
+        if (l <= stop) { losses++; done = true; break; }
+      } else {
+        if (l <= target) { wins++; done = true; break; }
+        if (h >= stop) { losses++; done = true; break; }
+      }
+    }
+    if (!done) open++;
+  }
+  const total = wins + losses;
+  return { wins, losses, open, total, rate: total ? Math.round((wins / total) * 100) : null };
+}
+
+/* ---------------- scan ---------------- */
+async function scanUniverse(symbols, { silent = false } = {}) {
+  const found = [];
+  for (const item of symbols) {
+    const { symbol, name, kind } = item;
+    try {
+      const chart = await getCandles(symbol, "6mo", "1d");
+      const candles = chart.candles;
+      if (candles.length < 80) continue;
+      const ind = buildIndicators(candles);
+      const score = scoreSeries(candles, ind);
+      const n = candles.length;
+      const last = score[n - 1];
+      if (last == null) continue;
+
+      const side = last >= 62 ? "LONG" : last <= 38 ? "SHORT" : null;
+      if (!side) continue;
+
+      const price = candles[n - 1][4];
+      const atrV = ind.atr14[n - 1] || price * 0.012;
+      const stop = side === "LONG" ? price - 1.2 * atrV : price + 1.2 * atrV;
+      const target = side === "LONG" ? price + 2.0 * atrV : price - 2.0 * atrV;
+      const bt = backtest(candles, score, side, atrV);
+
+      const reasons = [];
+      if (price > ind.sma20[n - 1]) reasons.push("above 20-EMA");
+      if (ind.sma20[n - 1] > ind.sma50[n - 1]) reasons.push("20-EMA over 50-EMA");
+      if (ind.macdHist[n - 1] > 0) reasons.push("MACD positive");
+      if (ind.rsi14[n - 1]) reasons.push("RSI " + ind.rsi14[n - 1].toFixed(0));
+      if (ind.high20[n - 2] != null && price > ind.high20[n - 2]) reasons.push("20-bar breakout");
+      if (ind.low20[n - 2] != null && price < ind.low20[n - 2]) reasons.push("20-bar breakdown");
+
+      found.push({
+        id: symbol + "|" + Date.now() + "|" + Math.random().toString(36).slice(2, 7),
+        symbol, name, kind, side,
+        entry: round(price), stop: round(stop), target: round(target),
+        atr: round(atrV), score: last, reasons, backtest: bt,
+        currency: chart.meta.currency,
+        openedAt: Date.now(), closedAt: null, exitPrice: null,
+        result: null, status: "LIVE",
+      });
+    } catch { /* skip symbol */ }
+  }
+  found.sort((a, b) => (b.side === "LONG" ? b.score : 100 - b.score) - (a.side === "LONG" ? a.score : 100 - a.score));
+  return found;
+}
+
+async function runScan({ silent = false } = {}) {
+  if (trades.scanning) return;
+  trades.scanning = true;
+  const btn = $("#scanBtn");
+  if (btn) { btn.disabled = true; btn.textContent = "Scanning…"; }
+
+  try {
+    const list = [];
+    INDIA.slice(0, state.mode === "server" ? 22 : 10).forEach(([s, n]) =>
+      list.push({ symbol: s, name: n, kind: "IN" }));
+    US.slice(0, state.mode === "server" ? 14 : 8).forEach(([s, n]) =>
+      list.push({ symbol: s, name: n, kind: "US" }));
+    INDICES.forEach((i) => list.push({ symbol: i.symbol, name: i.name, kind: "IDX" }));
+
+    const found = await scanUniverse(list, { silent });
+    const open = trades.picks.filter((p) => p.status === "LIVE");
+    let added = 0;
+
+    for (const pick of found) {
+      if (open.length + added >= MAX_OPEN) break;
+      if (open.some((p) => p.symbol === pick.symbol)) continue;
+      // don't re-add a symbol closed in the last 3 hours
+      const recent = trades.picks.find((p) =>
+        p.symbol === pick.symbol && p.closedAt && Date.now() - p.closedAt < 3 * 3600 * 1000);
+      if (recent) continue;
+      trades.picks.push(pick);
+      added++;
+    }
+    trades.lastScan = Date.now();
+    trades.note = added
+      ? `${added} new setup${added > 1 ? "s" : ""} found`
+      : "No fresh setup right now — the rule only fires on clean trends.";
+    savePicks();
+    renderTrades();
+    ensurePickQuotes(true);
+    if (!silent) toast(trades.note);
+  } catch (e) {
+    trades.note = "Scan failed: " + e.message;
+    renderTrades();
+  } finally {
+    trades.scanning = false;
+    if (btn) { btn.disabled = false; btn.textContent = "Scan for setups"; }
+  }
+}
+
+/* Picks can be on symbols that aren't in the watchlist — make sure they tick too. */
+let quoteSyncAt = 0;
+async function ensurePickQuotes(force) {
+  const live = trades.picks.filter((p) => p.status === "LIVE");
+  const missing = live.map((p) => p.symbol).filter((s) => !state.quotes[s] || state.quotes[s].price == null);
+  if (!missing.length) return;
+  if (!force && Date.now() - quoteSyncAt < 15000) return;
+  quoteSyncAt = Date.now();
+  try {
+    const rows = await getQuotes(missing, { ttl: 12000 });
+    rows.forEach((q) => { if (q && q.symbol) state.quotes[q.symbol] = q; });
+    renderTrades();
+  } catch { /* leave as waiting */ }
+}
+
+/* ---------------- live evaluation ---------------- */
+function priceOf(pick) {
+  const q = state.quotes[pick.symbol];
+  return q && q.price != null ? q.price : null;
+}
+
+function pickStats(pick) {
+  const cur = priceOf(pick) != null ? priceOf(pick) : pick.exitPrice;
+  if (cur == null) return { cur: null, pnlPct: null, leftPct: null, progress: null, hitTarget: false, hitStop: false };
+  const dir = pick.side === "LONG" ? 1 : -1;
+  const pnlPct = ((cur - pick.entry) / pick.entry) * 100 * dir;
+  const leftPct = ((pick.target - cur) / cur) * 100 * dir;
+  const span = pick.target - pick.entry;
+  const progress = span ? Math.max(0, Math.min(1, ((cur - pick.entry) / span))) : 0;
+  const hitTarget = dir > 0 ? cur >= pick.target : cur <= pick.target;
+  const hitStop = dir > 0 ? cur <= pick.stop : cur >= pick.stop;
+  return { cur, pnlPct, leftPct, progress, hitTarget, hitStop };
+}
+
+function updateTrades() {
+  let changed = false;
+  trades.picks.forEach((p) => {
+    if (p.status !== "LIVE") return;
+    const s = pickStats(p);
+    if (s.cur == null) return;
+    if (s.hitTarget || s.hitStop) {
+      p.status = "CLOSED";
+      p.result = s.hitTarget ? "TARGET" : "STOP";
+      p.exitPrice = s.hitTarget ? p.target : p.stop;
+      p.closedAt = Date.now();
+      changed = true;
+      const pct = Math.abs(((p.exitPrice - p.entry) / p.entry) * 100).toFixed(2);
+      toast(`${p.symbol} ${s.hitTarget ? "hit target" : "hit stop"} ${s.hitTarget ? "+" : "−"}${pct}%`);
+    }
+  });
+  if (changed) savePicks();
+  if ($("#tab-signals") && $("#tab-signals").classList.contains("active")) renderTrades();
+}
+
+/* ---------------- rendering ---------------- */
+function tradeCards() {
+  const list = trades.picks.filter((p) => (trades.view === "live" ? p.status === "LIVE" : p.status === "CLOSED"));
+  const filtered = trades.kind === "all" ? list : list.filter((p) => p.kind === trades.kind);
+  return filtered.sort((a, b) =>
+    trades.view === "live" ? b.openedAt - a.openedAt : b.closedAt - a.closedAt);
+}
+
+function renderTrades() {
+  const box = $("#tradeList");
+  const statsEl = $("#tradeStats");
+  if (!box) return;
+
+  const live = trades.picks.filter((p) => p.status === "LIVE");
+  const closed = trades.picks.filter((p) => p.status === "CLOSED");
+  const wins = closed.filter((p) => p.result === "TARGET").length;
+  const winRate = closed.length ? Math.round((wins / closed.length) * 100) : null;
+  const todayPnl = live.reduce((a, p) => a + (pickStats(p).pnlPct || 0), 0);
+
+  if (statsEl) {
+    statsEl.innerHTML = `
+      <div class="tstat"><span class="k">Open</span><b>${live.length}</b></div>
+      <div class="tstat"><span class="k">Open P&L</span><b class="${dirCls(todayPnl)}">${fmtPct(todayPnl)}</b></div>
+      <div class="tstat"><span class="k">Closed</span><b>${closed.length}</b></div>
+      <div class="tstat"><span class="k">Win rate</span><b>${winRate == null ? "—" : winRate + "%"}</b></div>`;
+  }
+  const noteEl = $("#scanNote");
+  if (noteEl) {
+    noteEl.textContent = trades.scanning ? "scanning…"
+      : trades.lastScan ? "last scan " + new Date(trades.lastScan).toLocaleTimeString("en-IN") + " · " + (trades.note || "")
+      : "";
+  }
+
+  const cards = tradeCards();
+  if (!cards.length) {
+    box.innerHTML = `<div class="card"><div class="sig-empty">${trades.view === "live"
+      ? "No live setups yet. Tap “Scan for setups” — the rule only fires when trend, momentum and volume line up."
+      : "No closed trades yet. Picks close automatically when they touch target or stop."}</div></div>`;
+    return;
+  }
+
+  box.innerHTML = cards.map((p) => {
+    const s = pickStats(p);
+    const c = p.currency;
+    if (p.status === "LIVE") {
+      const pct = s.pnlPct;
+      const left = s.leftPct;
+      const prog = Math.round((s.progress || 0) * 100);
+      const mins = Math.max(1, Math.round((Date.now() - p.openedAt) / 60000));
+      return `<div class="trade-card ${p.side === "LONG" ? "long" : "short"}">
+        <div class="tc-top">
+          <div><div class="tc-sym">${p.symbol.replace(/\.NS$/, "")}</div>
+            <div class="tc-name">${p.name || ""}</div></div>
+          <div class="tc-live"><i class="dot"></i>LIVE</div>
+        </div>
+        <div class="tc-side">
+          <span class="badge ${p.side === "LONG" ? "buy" : "sell"}">${p.side === "LONG" ? "BUY" : "SELL"}</span>
+          <span class="mono">${fmtPrice(p.entry, c)}</span>
+          <span class="tc-score">score ${p.score}</span>
+        </div>
+        <div class="tc-pnl ${dirCls(pct)}">${pct == null ? "—" : fmtPct(pct)}<span class="tc-left">${left == null
+          ? "waiting for live price…" : "potential left " + fmtPct(left)}</span></div>
+        <div class="tc-bar"><i style="width:${prog}%"></i></div>
+        <div class="tc-levels">
+          <span>Target <b class="mono">${fmtPrice(p.target, c)}</b></span>
+          <span>Stop <b class="mono">${fmtPrice(p.stop, c)}</b></span>
+        </div>
+        <div class="tc-foot">
+          <span>${mins}m ago · ${p.kind === "IDX" ? "Index" : "Stock"}</span>
+          <button class="btn subtle exit" data-exit="${p.id}">Exit now</button>
+        </div>
+        <div class="tc-why">${(p.reasons || []).slice(0, 3).join(" · ")}${p.backtest && p.backtest.rate != null
+          ? ` · backtest ${p.backtest.wins}/${p.backtest.total} (${p.backtest.rate}%)` : ""}</div>
+      </div>`;
+    }
+    const pct = ((p.exitPrice - p.entry) / p.entry) * 100 * (p.side === "LONG" ? 1 : -1);
+    const win = p.result === "TARGET";
+    const mins = Math.max(1, Math.round((p.closedAt - p.openedAt) / 60000));
+    return `<div class="trade-card closed ${win ? "win" : "loss"}">
+      <div class="tc-top">
+        <div><div class="tc-sym">${p.symbol.replace(/\.NS$/, "")}</div>
+          <div class="tc-name">${p.name || ""}</div></div>
+        <div class="tc-closed ${win ? "up" : "down"}">${win ? "TARGET" : "STOP"} ${fmtPct(pct)}</div>
+      </div>
+      <div class="tc-side">
+        <span class="badge ${p.side === "LONG" ? "buy" : "sell"}">${p.side === "LONG" ? "BUY" : "SELL"}</span>
+        <span class="mono">${fmtPrice(p.entry, c)} → ${fmtPrice(p.exitPrice, c)}</span>
+      </div>
+      <div class="tc-foot"><span>${mins}m held · closed ${new Date(p.closedAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</span></div>
+    </div>`;
+  }).join("");
+
+  $$("#tradeList .exit").forEach((b) =>
+    b.addEventListener("click", () => exitPick(b.dataset.exit)));
+}
+
+function exitPick(id) {
+  const p = trades.picks.find((x) => x.id === id);
+  if (!p || p.status !== "LIVE") return;
+  const cur = priceOf(p) || p.entry;
+  p.status = "CLOSED";
+  p.exitPrice = round(cur);
+  p.closedAt = Date.now();
+  const pct = ((cur - p.entry) / p.entry) * 100 * (p.side === "LONG" ? 1 : -1);
+  p.result = pct >= 0 ? "TARGET" : "STOP";
+  savePicks();
+  renderTrades();
+  toast(`${p.symbol} closed at ${fmtPrice(cur, p.currency)} (${fmtPct(pct)})`);
+}
+
+/* ---------------- boot ---------------- */
+function initTrades() {
+  loadPicks();
+  renderTrades();
+
+  $$("#tradeViews button").forEach((b) => b.addEventListener("click", () => {
+    $$("#tradeViews button").forEach((x) => x.classList.remove("active"));
+    b.classList.add("active");
+    trades.view = b.dataset.view;
+    renderTrades();
+  }));
+  $$("#tradeKinds button").forEach((b) => b.addEventListener("click", () => {
+    $$("#tradeKinds button").forEach((x) => x.classList.remove("active"));
+    b.classList.add("active");
+    trades.kind = b.dataset.kind;
+    renderTrades();
+  }));
+  $("#scanBtn").addEventListener("click", () => runScan({}));
+
+  // first scan shortly after load, then on a slow timer while the tab is visible
+  setTimeout(() => { if (!trades.picks.length) runScan({ silent: true }); }, 6000);
+  setInterval(() => {
+    if (document.hidden) return;
+    if ($("#tab-signals") && $("#tab-signals").classList.contains("active")) runScan({ silent: true });
+  }, SCAN_EVERY);
+
+  // refresh the P&L every second so the cards tick like a live terminal
+  setInterval(() => {
+    if ($("#tab-signals") && $("#tab-signals").classList.contains("active")) {
+      updateTrades();
+      renderTrades();
+      ensurePickQuotes(false);
+    }
+  }, 1000);
+}
 
 </script>
 </body>
